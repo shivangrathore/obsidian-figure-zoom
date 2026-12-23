@@ -2,8 +2,9 @@
 // Figure Zoom
 // Click an image or a Mermaid diagram in a note to open it over the whole
 // Obsidian window (not OS fullscreen) with zoom controls.
-//   Buttons: − + Fit 1:1 ✕   Wheel: zoom at cursor   Drag: move
-//   Double-click figure: zoom in   Keys: + − 0 (fit) 1 (1:1) arrows Esc
+//   Toolbar at the bottom centre (hides while the mouse is still): − + Fit 1:1 ✕
+//   Wheel: zoom at cursor   Drag: move   Double-click figure: zoom in
+//   Keys: + − 0 (fit) 1 (1:1) arrows Esc
 // Hold Ctrl/Alt/Shift/Cmd while clicking to get Obsidian's normal behaviour.
 
 const { Plugin } = require("obsidian");
@@ -12,7 +13,8 @@ const MIN_SCALE = 0.05;
 const MAX_SCALE = 40;
 const STEP = 1.25;
 const PAD = 24; // free space around a fitted figure
-const BAR_GAP = 14; // space between the toolbar and a fitted figure
+const GAP = 12; // space between a fitted figure and the controls or window buttons
+const IDLE_MS = 2000; // hide the controls after this long without input
 const MIN_IMG = 40; // ignore icons and tiny images (px)
 
 function clamp(v) {
@@ -30,6 +32,11 @@ class FigureViewer {
     this.drag = null;
     this.moved = false;
     this.downOnContent = false;
+    this.safeTop = 0;
+    this.idleTimer = 0;
+    this.overBar = false;
+    this.lastX = null;
+    this.lastY = null;
 
     const el = (tag, cls, parent) => {
       const e = doc.createElement(tag);
@@ -79,7 +86,9 @@ class FigureViewer {
       this.media = clone;
     }
 
-    const bar = el("div", "fz-toolbar", this.overlay);
+    // Toolbar and hint sit together at the bottom centre and hide together.
+    this.controls = el("div", "fz-controls", this.overlay);
+    const bar = el("div", "fz-toolbar", this.controls);
     this.bar = bar;
     const btn = (text, title, fn) => {
       const b = el("button", "fz-btn", bar);
@@ -99,9 +108,12 @@ class FigureViewer {
     btn("1:1", "Actual size (1)", () => this.actual());
     btn("✕", "Close (Esc)", () => this.close());
 
-    const hint = el("div", "fz-hint", this.overlay);
+    const hint = el("div", "fz-hint", this.controls);
     hint.textContent = "Wheel: zoom · Drag: move · Double-click: zoom in · Esc: close";
 
+    this.onActivity = this.onActivity.bind(this);
+    this.onBarEnter = this.onBarEnter.bind(this);
+    this.onBarLeave = this.onBarLeave.bind(this);
     this.onPointerDown = this.onPointerDown.bind(this);
     this.onPointerMove = this.onPointerMove.bind(this);
     this.onPointerUp = this.onPointerUp.bind(this);
@@ -113,8 +125,13 @@ class FigureViewer {
 
   open() {
     this.doc.body.appendChild(this.overlay);
-    this.overlay.setCssProps({ "--fz-safe-top": `${this.titlebarBottom()}px` });
+    this.safeTop = this.titlebarBottom();
     this.plugin.viewers.add(this);
+    this.overlay.addEventListener("pointermove", this.onActivity);
+    this.overlay.addEventListener("pointerdown", this.onActivity);
+    this.overlay.addEventListener("wheel", this.onActivity, { passive: true });
+    this.bar.addEventListener("pointerenter", this.onBarEnter);
+    this.bar.addEventListener("pointerleave", this.onBarLeave);
     this.stage.addEventListener("pointerdown", this.onPointerDown);
     this.stage.addEventListener("pointermove", this.onPointerMove);
     this.stage.addEventListener("pointerup", this.onPointerUp);
@@ -128,6 +145,7 @@ class FigureViewer {
       this.fit();
       this.win.requestAnimationFrame(() => this.overlay.classList.add("fz-visible"));
       this.overlay.focus({ preventScroll: true });
+      this.showControls();
     };
     if (this.media.tagName === "IMG" && !(this.media.complete && this.media.naturalWidth)) {
       this.media.addEventListener("load", ready, { once: true });
@@ -138,21 +156,46 @@ class FigureViewer {
   }
 
   close() {
-    this.stage.removeEventListener("pointerdown", this.onPointerDown);
-    this.stage.removeEventListener("pointermove", this.onPointerMove);
-    this.stage.removeEventListener("pointerup", this.onPointerUp);
-    this.stage.removeEventListener("pointercancel", this.onPointerUp);
-    this.stage.removeEventListener("wheel", this.onWheel);
-    this.stage.removeEventListener("click", this.onStageClick);
-    this.stage.removeEventListener("dblclick", this.onDblClick);
+    this.win.clearTimeout(this.idleTimer);
     this.doc.removeEventListener("keydown", this.onKey, true);
-    this.overlay.remove();
+    this.overlay.remove(); // listeners on the overlay's own elements go with it
     this.plugin.viewers.delete(this);
+  }
+
+  // Show the controls, then hide them after IDLE_MS without input.
+  showControls() {
+    this.overlay.classList.remove("fz-idle");
+    this.win.clearTimeout(this.idleTimer);
+    if (!this.overBar) this.idleTimer = this.win.setTimeout(() => this.hideControls(), IDLE_MS);
+  }
+
+  hideControls() {
+    if (!this.overBar) this.overlay.classList.add("fz-idle");
+  }
+
+  onActivity(e) {
+    if (e.type === "pointermove") {
+      // Browsers also fire moves when the page changes under a still pointer.
+      if (e.clientX === this.lastX && e.clientY === this.lastY) return;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+    }
+    this.showControls();
+  }
+
+  onBarEnter() {
+    this.overBar = true;
+    this.showControls();
+  }
+
+  onBarLeave() {
+    this.overBar = false;
+    this.showControls();
   }
 
   // On Windows and Linux with a custom window frame, Obsidian draws its
   // window buttons in a .titlebar strip above all modals. Returns the
-  // strip's bottom edge so the toolbar can sit below it (0 if not shown).
+  // strip's bottom edge so a fitted figure stays clear of it (0 if not shown).
   titlebarBottom() {
     const tb = this.doc.querySelector(".titlebar");
     if (!tb) return 0;
@@ -161,11 +204,15 @@ class FigureViewer {
     return Math.round(r.bottom);
   }
 
+  // W, H: window. T, B: space to keep free at the top (window buttons) and
+  // bottom (controls). w, h: figure at 100%.
   size() {
+    const H = this.stage.clientHeight;
     return {
       W: this.stage.clientWidth,
-      H: this.stage.clientHeight,
-      T: this.bar.offsetTop + this.bar.offsetHeight + BAR_GAP,
+      H,
+      T: Math.max(PAD, this.safeTop + GAP),
+      B: H - this.controls.offsetTop + GAP,
       w: this.content.offsetWidth,
       h: this.content.offsetHeight,
     };
@@ -181,19 +228,19 @@ class FigureViewer {
   }
 
   fit() {
-    const { W, H, T, w, h } = this.size();
+    const { W, H, T, B, w, h } = this.size();
     if (!w || !h) return;
-    this.scale = clamp(Math.min((W - 2 * PAD) / w, (H - T - PAD) / h));
+    this.scale = clamp(Math.min((W - 2 * PAD) / w, (H - T - B) / h));
     this.tx = (W - w * this.scale) / 2;
-    this.ty = T + (H - T - PAD - h * this.scale) / 2;
+    this.ty = T + (H - T - B - h * this.scale) / 2;
     this.apply();
   }
 
   actual() {
-    const { W, H, T, w, h } = this.size();
+    const { W, H, T, B, w, h } = this.size();
     this.scale = 1;
     this.tx = (W - w) / 2;
-    this.ty = h < H - T - PAD ? T + (H - T - PAD - h) / 2 : T;
+    this.ty = h < H - T - B ? T + (H - T - B - h) / 2 : T;
     this.apply();
   }
 
@@ -268,6 +315,7 @@ class FigureViewer {
   }
 
   onKey(e) {
+    this.showControls();
     const pan = 60;
     let handled = true;
     switch (e.key) {

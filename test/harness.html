@@ -30,7 +30,7 @@
   .titlebar-button-container { display: flex; position: absolute; top: 0; height: 100%; }
   .titlebar-button-container.mod-right { right: 0; background: #2a2a2a; pointer-events: auto; }
   .titlebar-button { display: inline-flex; align-items: center; justify-content: center; width: 42px; color: #ddd; }
-  #log { position: fixed; left: 8px; bottom: 30px; z-index: 9999; background: #ffd; color: #000;
+  #log { position: fixed; left: 8px; top: 8px; z-index: 9999; background: #ffd; color: #000;
          font: 12px monospace; padding: 6px 8px; white-space: pre; }
   #log:empty { display: none; }
 </style>
@@ -102,7 +102,10 @@
       checkFit(v, "mermaid");
       ok("svg cloned with size", v.media.getAttribute("width") === "600" && v.media.getAttribute("height") === "260");
       ok("svg uses note font", v.content.style.getPropertyValue("--fz-font-family") !== "");
-      ok("toolbar at top without titlebar", Math.round(v.bar.getBoundingClientRect().top) === 12);
+      const cr = v.controls.getBoundingClientRect(), br = v.bar.getBoundingClientRect();
+      ok("toolbar at bottom centre", Math.abs((br.left + br.right) / 2 - innerWidth / 2) <= 1 && Math.round(innerHeight - cr.bottom) === 12,
+         `toolbar ${Math.round(br.left)},${Math.round(br.top)}-${Math.round(br.right)},${Math.round(br.bottom)} controls bottom ${Math.round(cr.bottom)}`);
+      ok("figure clear of controls", v.content.getBoundingClientRect().bottom <= cr.top);
     } else if (scenario === "frameless") {
       document.body.classList.add("is-frameless", "is-hidden-frameless", "mod-linux");
       const tb = document.createElement("div");
@@ -123,17 +126,52 @@
       const overlap = !(bar.right <= wb.left || bar.left >= wb.right || bar.bottom <= wb.top || bar.top >= wb.bottom);
       ok("toolbar clear of window buttons", !overlap,
          `toolbar ${Math.round(bar.left)},${Math.round(bar.top)}-${Math.round(bar.right)},${Math.round(bar.bottom)} buttons ${Math.round(wb.left)},${Math.round(wb.top)}-${Math.round(wb.right)},${Math.round(wb.bottom)}`);
-      ok("toolbar below titlebar", Math.round(bar.top) === 39 + 12);
       checkFit(v, "mermaid");
-      ok("figure below toolbar", v.content.getBoundingClientRect().top >= bar.bottom);
+      ok("figure clear of window buttons", v.content.getBoundingClientRect().top >= wb.bottom);
+      ok("fit keeps top free for buttons", v.size().T === 39 + 12);
       key("Escape");
       document.body.classList.add("is-fullscreen");
       click(document.querySelector(".mermaid rect"));
       v = viewer();
-      ok("fullscreen: toolbar back at top", Math.round(v.bar.getBoundingClientRect().top) === 12);
+      ok("fullscreen: no top reserve", v.size().T === 24);
       key("Escape");
       document.body.classList.remove("is-fullscreen");
       click(document.querySelector(".mermaid rect")); // leave open for the screenshot
+    } else if (scenario === "autohide") {
+      // Fake clock so the idle timer can be tested without waiting.
+      let now = 0, seq = 0;
+      const timers = new Map();
+      window.setTimeout = (fn, ms) => { timers.set(++seq, { fn, at: now + (ms || 0) }); return seq; };
+      window.clearTimeout = (id) => timers.delete(id);
+      const tick = (ms) => { now += ms; for (const [id, t] of [...timers]) if (t.at <= now) { timers.delete(id); t.fn(); } };
+
+      click(document.querySelector(".mermaid rect"));
+      const v = viewer();
+      const hidden = () => v.overlay.classList.contains("fz-idle");
+      const move = (x, y) => v.stage.dispatchEvent(pe("pointermove", x, y));
+      ok("controls shown on open", !hidden());
+      tick(1900); ok("still shown after 1.9 s", !hidden());
+      tick(200); ok("hidden after 2 s idle", hidden());
+      ok("hidden toolbar not clickable", getComputedStyle(v.bar).pointerEvents === "none");
+      move(400, 300); ok("mouse move shows", !hidden());
+      ok("shown toolbar clickable", getComputedStyle(v.bar).pointerEvents === "auto");
+      tick(1500); move(420, 310); tick(1500); ok("moving keeps it shown", !hidden());
+      tick(600); ok("hidden again when still", hidden());
+      move(420, 310); ok("move without position change ignored", hidden());
+      v.bar.dispatchEvent(new PointerEvent("pointerenter", { pointerId: 1 }));
+      tick(10000); ok("stays while pointer on toolbar", !hidden());
+      v.bar.dispatchEvent(new PointerEvent("pointerleave", { pointerId: 1 }));
+      tick(2100); ok("hides after leaving toolbar", hidden());
+      key("+"); ok("key press shows", !hidden());
+      tick(2100);
+      v.stage.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, clientX: 400, clientY: 300, bubbles: true, cancelable: true }));
+      ok("wheel shows", !hidden());
+      tick(2100);
+      v.stage.dispatchEvent(pe("pointerdown", 400, 300));
+      v.stage.dispatchEvent(pe("pointerup", 400, 300));
+      ok("click shows", !hidden());
+      key("Escape");
+      ok("close clears timer", timers.size === 0 && plugin.viewers.size === 0);
     } else if (scenario === "interact") {
       click(document.querySelector(".mermaid rect"));
       const v = viewer();

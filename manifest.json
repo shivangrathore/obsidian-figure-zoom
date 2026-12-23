@@ -1,7 +1,7 @@
 {
   "id": "figure-zoom",
   "name": "Figure Zoom",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "minAppVersion": "1.15.0",
   "description": "Click an image or Mermaid diagram to view it over the whole window with zoom, pan, and fit controls.",
   "author": "Shivang Rathore",

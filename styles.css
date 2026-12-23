@@ -71,11 +71,28 @@
   max-width: none !important;
 }
 
-.fz-toolbar {
+/* Toolbar and hint at the bottom centre. They fade out while the mouse is
+   still (.fz-idle) and come back on any movement, click, wheel, or key. */
+.fz-controls {
   position: absolute;
-  /* --fz-safe-top keeps it below Obsidian's own window buttons. */
-  top: calc(var(--fz-safe-top, 0px) + var(--size-4-3));
-  right: var(--size-4-3);
+  left: 50%;
+  bottom: calc(var(--safe-area-inset-bottom, 0px) + var(--size-4-3));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-1);
+  max-width: calc(100% - 2 * var(--size-4-3));
+  pointer-events: none;
+  transition: opacity 0.2s ease-out, transform 0.2s ease-out;
+}
+
+.fz-overlay.fz-idle .fz-controls {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+}
+
+.fz-toolbar {
   display: flex;
   gap: var(--size-4-1);
   align-items: center;
@@ -83,6 +100,11 @@
   border-radius: var(--radius-m);
   background-color: var(--background-secondary);
   box-shadow: var(--shadow-s);
+  pointer-events: auto;
+}
+
+.fz-overlay.fz-idle .fz-toolbar {
+  pointer-events: none;
 }
 
 .fz-toolbar .fz-btn {
@@ -101,12 +123,14 @@
 }
 
 .fz-hint {
-  position: absolute;
-  bottom: var(--size-4-2);
-  left: 50%;
-  transform: translateX(-50%);
   font-size: var(--font-ui-smaller);
   color: var(--fz-hint-color);
-  pointer-events: none;
-  white-space: nowrap;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fz-overlay,
+  .fz-controls {
+    transition: none;
+  }
 }

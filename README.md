@@ -10,7 +10,7 @@ The figure opens inside the Obsidian window, not in operating-system fullscreen,
 
 - Works on images (PNG, JPEG, SVG files, and more) and on Mermaid diagrams.
 - Opens fitted to the window. Small figures are scaled up and large ones scaled down.
-- Toolbar with **−**, the current zoom level, **+**, **Fit**, **1:1** (actual size), and **✕** (close).
+- Toolbar at the bottom centre with **−**, the current zoom level, **+**, **Fit**, **1:1** (actual size), and **✕** (close). It fades out after 2 seconds without mouse movement and comes back when you move the mouse, click, scroll, or press a key. It stays while the pointer is on it.
 - Mouse wheel or trackpad pinch zooms at the cursor.
 - Drag to move the figure. Double-click to zoom in at that spot.
 - Works in Reading view and Live Preview, and in pop-out windows.
@@ -72,7 +72,8 @@ To test without Obsidian, open `test/harness.html` in a browser with one of thes
 - `#img`: clicking an image
 - `#svg`: clicking a Mermaid-style diagram
 - `#interact`: wheel, buttons, keys, drag, and closing
-- `#frameless`: toolbar stays clear of the window buttons Obsidian draws on Windows and Linux
+- `#frameless`: fitted figures stay clear of the window buttons Obsidian draws on Windows and Linux
+- `#autohide`: toolbar hides after 2 seconds without input and comes back on movement
 
 ## License
 
