@@ -1,0 +1,158 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Figure Zoom test harness</title>
+<!--
+  Browser test for main.js without Obsidian. Open in a browser:
+    test/harness.html#img       click an image
+    test/harness.html#svg       click a Mermaid-style diagram
+    test/harness.html#interact  wheel, buttons, keys, drag, close
+    test/harness.html#demo      open a diagram, no test output
+  Results are printed in the yellow box (PASS / FAIL).
+-->
+<link rel="stylesheet" href="../styles.css">
+<style>
+  :root {
+    --background-primary: #1e1e1e; --background-secondary: #262626; --text-normal: #dcddde;
+    --text-muted: #999; --layer-modal: 50; --size-4-1: 4px; --size-4-2: 8px; --size-4-3: 12px;
+    --size-4-4: 16px; --radius-m: 8px; --font-ui-small: 13px; --font-ui-smaller: 12px;
+    --shadow-s: 0 2px 10px rgba(0, 0, 0, 0.4);
+  }
+  body { margin: 0; font-family: sans-serif; background: #1e1e1e; color: #ddd; }
+  .markdown-preview-view { padding: 20px; width: 700px; }
+  .markdown-preview-view img { max-width: 100%; }
+  .fz-overlay { transition: none !important; opacity: 1 !important; }
+  #log { position: fixed; left: 8px; bottom: 30px; z-index: 9999; background: #ffd; color: #000;
+         font: 12px monospace; padding: 6px 8px; white-space: pre; }
+  #log:empty { display: none; }
+</style>
+<script>
+  // Minimal stand-ins for the Obsidian API used by main.js.
+  window.__errors = [];
+  window.addEventListener("error", (e) => window.__errors.push(String(e.message)));
+  window.activeDocument = document;
+  for (const proto of [HTMLElement.prototype, SVGElement.prototype]) {
+    proto.setCssProps = function (props) { for (const k in props) this.style.setProperty(k, props[k]); };
+  }
+  var ObsidianShim = { Plugin: class {
+    constructor() { this.app = { workspace: { on: () => ({}) } }; }
+    registerDomEvent(el, type, cb, opts) { el.addEventListener(type, cb, opts); }
+    registerEvent() {}
+  } };
+  var module = { exports: {} };
+  function require(name) { if (name === "obsidian") return ObsidianShim; throw new Error(name); }
+</script>
+<script src="../main.js"></script>
+</head>
+<body>
+<div class="markdown-preview-view">
+  <p>Note text</p>
+  <img id="pic" src="sample.png">
+  <div class="mermaid">
+    <svg id="mermaid-1" width="100%" viewBox="0 0 600 260" style="max-width: 600px;" xmlns="http://www.w3.org/2000/svg">
+      <style>#mermaid-1 rect{fill:#2b2b40;stroke:#9cf;stroke-width:2} #mermaid-1 text{fill:#eee;font:16px sans-serif} #mermaid-1 line{stroke:#9cf;stroke-width:2}</style>
+      <rect x="20" y="20" width="160" height="60"/><text x="40" y="55">Client</text>
+      <rect x="400" y="20" width="180" height="60"/><text x="420" y="55">OrderFacade</text>
+      <rect x="400" y="180" width="180" height="60"/><text x="420" y="215">PaymentService</text>
+      <line x1="180" y1="50" x2="400" y2="50"/><line x1="490" y1="80" x2="490" y2="180"/>
+    </svg>
+  </div>
+</div>
+<div id="log"></div>
+<script>
+  const log = (s) => { document.getElementById("log").textContent += s + "\n"; };
+  const plugin = new module.exports();
+  plugin.onload();
+  const scenario = location.hash.slice(1) || "img";
+  const ok = (name, cond, extra) => log((cond ? "PASS " : "FAIL ") + name + (extra ? "  " + extra : ""));
+  const viewer = () => Array.from(plugin.viewers)[0];
+  const click = (el, opts) => el.dispatchEvent(new MouseEvent("click", Object.assign({ bubbles: true, cancelable: true, button: 0 }, opts)));
+  const pe = (type, x, y) => new PointerEvent(type, { clientX: x, clientY: y, button: 0, pointerId: 1, bubbles: true, cancelable: true });
+  const key = (k) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+
+  function checkFit(v, what) {
+    const r = v.content.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    ok(what + " fits window", r.left >= 0 && r.top >= 0 && r.right <= W + 1 && r.bottom <= H + 1,
+       `box ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)} win ${W}x${H} zoom ${v.label.textContent}`);
+    ok(what + " fills page", r.width >= (W - 48) * 0.9 || r.height >= (H - 88) * 0.9);
+  }
+
+  function run() {
+    if (scenario === "img") {
+      click(document.getElementById("pic"), { altKey: true });
+      ok("alt-click ignored", plugin.viewers.size === 0);
+      click(document.getElementById("pic"));
+      ok("click image opens overlay", plugin.viewers.size === 1 && !!document.querySelector(".fz-overlay"));
+      const v = viewer();
+      const go = () => checkFit(v, "image");
+      v.media.complete && v.media.naturalWidth ? go() : v.media.addEventListener("load", () => setTimeout(go, 0));
+    } else if (scenario === "svg" || scenario === "demo") {
+      click(document.querySelector(".mermaid rect"));
+      if (scenario === "demo") return;
+      ok("click mermaid opens overlay", plugin.viewers.size === 1);
+      const v = viewer();
+      checkFit(v, "mermaid");
+      ok("svg cloned with size", v.media.getAttribute("width") === "600" && v.media.getAttribute("height") === "260");
+      ok("svg uses note font", v.content.style.getPropertyValue("--fz-font-family") !== "");
+    } else if (scenario === "interact") {
+      click(document.querySelector(".mermaid rect"));
+      const v = viewer();
+      const s0 = v.scale;
+      const r0 = v.stage.getBoundingClientRect();
+      const px = 300, py = 300;
+      const before = { x: (px - v.tx) / v.scale, y: (py - v.ty) / v.scale };
+      v.stage.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, clientX: px + r0.left, clientY: py + r0.top, bubbles: true, cancelable: true }));
+      const after = { x: (px - v.tx) / v.scale, y: (py - v.ty) / v.scale };
+      ok("wheel zooms in", v.scale > s0, `${s0.toFixed(2)} -> ${v.scale.toFixed(2)}`);
+      ok("wheel zooms at cursor", Math.abs(before.x - after.x) < 0.01 && Math.abs(before.y - after.y) < 0.01);
+      const btns = Array.from(document.querySelectorAll(".fz-btn"));
+      const byText = (t) => btns.find((b) => b.textContent === t);
+      const s1 = v.scale; byText("+").click(); ok("+ button", v.scale > s1);
+      const s2 = v.scale; byText("−").click(); ok("− button", v.scale < s2);
+      byText("1:1").click(); ok("1:1 button", v.scale === 1 && v.label.textContent === "100%");
+      byText("Fit").click(); ok("Fit button", Math.abs(v.scale - s0) < 1e-9);
+      const s3 = v.scale; key("+"); ok("+ key", v.scale > s3);
+      key("0"); ok("0 key = fit", Math.abs(v.scale - s0) < 1e-9);
+      const tx0 = v.tx; key("ArrowLeft"); ok("arrow key pans", v.tx === tx0 + 60);
+      const c = v.content.getBoundingClientRect();
+      const cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+      const txd = v.tx, tyd = v.ty;
+      document.elementFromPoint(cx, cy).dispatchEvent(pe("pointerdown", cx, cy));
+      v.stage.dispatchEvent(pe("pointermove", cx + 80, cy + 40));
+      v.stage.dispatchEvent(pe("pointerup", cx + 80, cy + 40));
+      v.stage.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      ok("drag moves figure", v.tx === txd + 80 && v.ty === tyd + 40);
+      const moved = v.content.getBoundingClientRect();
+      ok("transform follows drag", Math.abs(moved.left - c.left - 80) < 1 && Math.abs(moved.top - c.top - 40) < 1);
+      ok("drag does not close", plugin.viewers.size === 1);
+      const c2 = v.content.getBoundingClientRect();
+      document.elementFromPoint(c2.left + 20, c2.top + 20).dispatchEvent(pe("pointerdown", c2.left + 20, c2.top + 20));
+      v.stage.dispatchEvent(pe("pointerup", c2.left + 20, c2.top + 20));
+      v.stage.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      ok("click on figure keeps open", plugin.viewers.size === 1);
+      v.stage.dispatchEvent(pe("pointerdown", 5, innerHeight - 5));
+      v.stage.dispatchEvent(pe("pointerup", 5, innerHeight - 5));
+      v.stage.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+      ok("backdrop click closes", plugin.viewers.size === 0 && !document.querySelector(".fz-overlay"));
+      click(document.querySelector(".mermaid rect"));
+      key("Escape");
+      ok("Esc closes", plugin.viewers.size === 0);
+      const md = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+      document.querySelector(".mermaid rect").dispatchEvent(md);
+      ok("mousedown on figure swallowed", md.defaultPrevented);
+      const md2 = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+      document.querySelector(".markdown-preview-view p").dispatchEvent(md2);
+      ok("mousedown on text untouched", !md2.defaultPrevented);
+      plugin.onunload();
+      ok("unload cleans up", plugin.viewers.size === 0);
+    }
+  }
+  const safeRun = () => {
+    for (const e of window.__errors) log("ERROR " + e);
+    try { run(); } catch (e) { log("ERROR " + e.message + "\n" + e.stack); }
+  };
+  document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", safeRun) : safeRun();
+</script>
+</body>
+</html>

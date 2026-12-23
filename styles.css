@@ -1,0 +1,111 @@
+/* Figure Zoom */
+
+/* Show that figures in notes can be clicked. */
+.markdown-preview-view img,
+.markdown-source-view img,
+.markdown-preview-view .mermaid,
+.markdown-source-view .mermaid {
+  cursor: zoom-in;
+}
+
+.fz-overlay {
+  /* Themes and snippets can override these. */
+  --fz-backdrop: rgba(0, 0, 0, 0.88);
+  --fz-hint-color: rgba(255, 255, 255, 0.7);
+
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-modal);
+  background-color: var(--fz-backdrop);
+  overflow: hidden;
+  user-select: none;
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+  outline: none;
+}
+
+.fz-overlay.fz-visible {
+  opacity: 1;
+}
+
+.fz-stage {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.fz-stage.fz-dragging {
+  cursor: grabbing;
+}
+
+/* Position and zoom come from CSS variables set by the plugin. */
+.fz-content {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  transform: translate(var(--fz-tx, 0px), var(--fz-ty, 0px)) scale(var(--fz-scale, 1));
+}
+
+.fz-content img {
+  display: block;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+/* Mermaid diagrams use theme colours, so give them the note background
+   and the font they were laid out with. */
+.fz-content.fz-svg {
+  background-color: var(--background-primary);
+  padding: var(--size-4-4);
+  border-radius: var(--radius-m);
+  font-family: var(--fz-font-family, inherit);
+  font-size: var(--fz-font-size, inherit);
+  line-height: var(--fz-line-height, normal);
+  color: var(--fz-color, var(--text-normal));
+}
+
+.fz-content svg {
+  display: block;
+  max-width: none !important;
+}
+
+.fz-toolbar {
+  position: absolute;
+  top: var(--size-4-3);
+  right: var(--size-4-3);
+  display: flex;
+  gap: var(--size-4-1);
+  align-items: center;
+  padding: var(--size-4-1);
+  border-radius: var(--radius-m);
+  background-color: var(--background-secondary);
+  box-shadow: var(--shadow-s);
+}
+
+.fz-toolbar .fz-btn {
+  min-width: 36px;
+  height: 30px;
+  padding: 0 var(--size-4-2);
+  cursor: pointer;
+}
+
+.fz-zoom-label {
+  min-width: 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.fz-hint {
+  position: absolute;
+  bottom: var(--size-4-2);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--font-ui-smaller);
+  color: var(--fz-hint-color);
+  pointer-events: none;
+  white-space: nowrap;
+}
