@@ -12,7 +12,7 @@ const MIN_SCALE = 0.05;
 const MAX_SCALE = 40;
 const STEP = 1.25;
 const PAD = 24; // free space around a fitted figure
-const TOP = 64; // room for the toolbar
+const BAR_GAP = 14; // space between the toolbar and a fitted figure
 const MIN_IMG = 40; // ignore icons and tiny images (px)
 
 function clamp(v) {
@@ -80,6 +80,7 @@ class FigureViewer {
     }
 
     const bar = el("div", "fz-toolbar", this.overlay);
+    this.bar = bar;
     const btn = (text, title, fn) => {
       const b = el("button", "fz-btn", bar);
       b.textContent = text;
@@ -112,6 +113,7 @@ class FigureViewer {
 
   open() {
     this.doc.body.appendChild(this.overlay);
+    this.overlay.setCssProps({ "--fz-safe-top": `${this.titlebarBottom()}px` });
     this.plugin.viewers.add(this);
     this.stage.addEventListener("pointerdown", this.onPointerDown);
     this.stage.addEventListener("pointermove", this.onPointerMove);
@@ -148,10 +150,22 @@ class FigureViewer {
     this.plugin.viewers.delete(this);
   }
 
+  // On Windows and Linux with a custom window frame, Obsidian draws its
+  // window buttons in a .titlebar strip above all modals. Returns the
+  // strip's bottom edge so the toolbar can sit below it (0 if not shown).
+  titlebarBottom() {
+    const tb = this.doc.querySelector(".titlebar");
+    if (!tb) return 0;
+    const r = tb.getBoundingClientRect();
+    if (r.height <= 0 || r.top > 1 || r.bottom > 200) return 0;
+    return Math.round(r.bottom);
+  }
+
   size() {
     return {
       W: this.stage.clientWidth,
       H: this.stage.clientHeight,
+      T: this.bar.offsetTop + this.bar.offsetHeight + BAR_GAP,
       w: this.content.offsetWidth,
       h: this.content.offsetHeight,
     };
@@ -167,19 +181,19 @@ class FigureViewer {
   }
 
   fit() {
-    const { W, H, w, h } = this.size();
+    const { W, H, T, w, h } = this.size();
     if (!w || !h) return;
-    this.scale = clamp(Math.min((W - 2 * PAD) / w, (H - TOP - PAD) / h));
+    this.scale = clamp(Math.min((W - 2 * PAD) / w, (H - T - PAD) / h));
     this.tx = (W - w * this.scale) / 2;
-    this.ty = TOP + (H - TOP - PAD - h * this.scale) / 2;
+    this.ty = T + (H - T - PAD - h * this.scale) / 2;
     this.apply();
   }
 
   actual() {
-    const { W, H, w, h } = this.size();
+    const { W, H, T, w, h } = this.size();
     this.scale = 1;
     this.tx = (W - w) / 2;
-    this.ty = h < H - TOP - PAD ? TOP + (H - TOP - PAD - h) / 2 : TOP;
+    this.ty = h < H - T - PAD ? T + (H - T - PAD - h) / 2 : T;
     this.apply();
   }
 

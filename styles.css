@@ -73,7 +73,8 @@
 
 .fz-toolbar {
   position: absolute;
-  top: var(--size-4-3);
+  /* --fz-safe-top keeps it below Obsidian's own window buttons. */
+  top: calc(var(--fz-safe-top, 0px) + var(--size-4-3));
   right: var(--size-4-3);
   display: flex;
   gap: var(--size-4-1);

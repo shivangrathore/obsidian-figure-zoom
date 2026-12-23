@@ -72,6 +72,7 @@ To test without Obsidian, open `test/harness.html` in a browser with one of thes
 - `#img`: clicking an image
 - `#svg`: clicking a Mermaid-style diagram
 - `#interact`: wheel, buttons, keys, drag, and closing
+- `#frameless`: toolbar stays clear of the window buttons Obsidian draws on Windows and Linux
 
 ## License
 
